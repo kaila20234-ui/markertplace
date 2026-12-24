@@ -1,0 +1,714 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Auth ----------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  passwordHash  String?
+  phone         String?
+  role          Role      @default(BUYER)
+  isAdmin       Boolean   @default(false)
+  avatarUrl     String?
+  bio           String?
+  location      String?
+  isVerified    Boolean   @default(false)
+  verifiedAt    DateTime?
+  isSuspended   Boolean   @default(false)
+  acceptedTermsAt DateTime?
+  twoFactorSecret  String?
+  twoFactorEnabled Boolean @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  referralCode      String    @unique @default(cuid())
+  referredById      String?
+  referredBy        User?     @relation("Referrals", fields: [referredById], references: [id])
+  referrals         User[]    @relation("Referrals")
+  bonusListingSlots Int       @default(0)
+
+  // Storefront customization
+  storeBannerUrl       String?
+  storeBannerVideoUrl  String?
+  accentColor          String? // hex, e.g. "#c89b3c"
+  storyText            String?
+  storyImageUrl        String?
+  customHandle         String?  @unique
+  layoutStyle          String   @default("grid") // "grid" | "magazine"
+  announcementText     String?
+  announcementActive   Boolean  @default(false)
+  customDomain         String?  @unique
+  customDomainVerified Boolean  @default(false)
+  customDomainVerificationToken String?
+
+  listings          Listing[]
+  subscriptions     Subscription[]
+  ordersAsBuyer     Order[]         @relation("BuyerOrders")
+  reviewsWritten    Review[]        @relation("ReviewAuthor")
+  reviewsReceived   Review[]        @relation("ReviewTarget")
+  sentMessages      Message[]       @relation("MessageSender")
+  conversationsA    Conversation[]  @relation("ConversationBuyer")
+  conversationsB    Conversation[]  @relation("ConversationSeller")
+  verificationDoc   VerificationDocument?
+  payoutAccount     PayoutAccount?
+  wishlistItems     WishlistItem[]
+  reportsFiled      Report[]        @relation("ReportsFiled")
+  reportsAgainst    Report[]        @relation("ReportsAgainstUser")
+  collections       StorefrontCollection[]
+  followers         StoreFollow[]   @relation("StoreFollowers")
+  following         StoreFollow[]   @relation("StoreFollowing")
+  promoCodes        PromoCode[]
+  storefrontViews   StorefrontView[]
+  disputeMessages   DisputeMessage[]
+  savedSearches     SavedSearch[]
+  staffMemberships  StoreStaff[] @relation("StaffUser")
+  storeStaff        StoreStaff[] @relation("StoreOwner")
+  offersMade        Offer[]      @relation("OffersMade")
+  offersReceived    Offer[]      @relation("OffersReceived")
+  bidsPlaced        Bid[]
+  questionsAsked    ListingQuestion[]
+  bundles           Bundle[]
+  groupBuyParticipations GroupBuyParticipant[]
+  giftCardsPurchased GiftCard[] @relation("GiftCardsPurchased")
+  giftCardsRedeemed  GiftCardRedemption[] @relation("GiftCardsRedeemed")
+}
+
+// Lets a company account (the "owner") give employees limited access to manage
+// listings, orders, and chat — never payout, subscription, or verification, which
+// stay owner-only regardless of role.
+model StoreStaff {
+  id           String   @id @default(cuid())
+  owner        User     @relation("StoreOwner", fields: [ownerId], references: [id])
+  ownerId      String
+  staffUser    User     @relation("StaffUser", fields: [staffUserId], references: [id])
+  staffUserId  String
+  role         String   @default("STAFF") // "MANAGER" | "STAFF"
+  status       String   @default("PENDING") // "PENDING" | "ACCEPTED"
+  createdAt    DateTime @default(now())
+
+  @@unique([ownerId, staffUserId])
+}
+
+// A buyer's standing search — the alert cron checks for new matching listings
+// created since it last ran and emails a digest if there are any.
+model SavedSearch {
+  id            String    @id @default(cuid())
+  user          User      @relation(fields: [userId], references: [id])
+  userId        String
+  query         String?
+  categoryId    String?
+  location      String?
+  maxPriceKobo  Int?
+  createdAt     DateTime  @default(now())
+  lastNotifiedAt DateTime @default(now())
+}
+
+model StorefrontCollection {
+  id       String    @id @default(cuid())
+  seller   User      @relation(fields: [sellerId], references: [id])
+  sellerId String
+  name     String
+  position Int       @default(0)
+  listings Listing[]
+
+  @@unique([sellerId, name])
+}
+
+// A buyer follows a seller's store to get notified about new listings.
+model StoreFollow {
+  id         String   @id @default(cuid())
+  follower   User     @relation("StoreFollowing", fields: [followerId], references: [id])
+  followerId String
+  seller     User     @relation("StoreFollowers", fields: [sellerId], references: [id])
+  sellerId   String
+  createdAt  DateTime @default(now())
+
+  @@unique([followerId, sellerId])
+}
+
+// Discount codes scoped to a single seller's store (Premium tier).
+model PromoCode {
+  id             String   @id @default(cuid())
+  seller         User     @relation(fields: [sellerId], references: [id])
+  sellerId       String
+  code           String
+  discountPercent Int
+  maxUses        Int?
+  usedCount      Int      @default(0)
+  expiresAt      DateTime?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  orders         Order[]
+
+  @@unique([sellerId, code])
+}
+
+// A lightweight visit log — aggregated into daily counts for the seller's analytics view.
+model StorefrontView {
+  id        String   @id @default(cuid())
+  seller    User     @relation(fields: [sellerId], references: [id])
+  sellerId  String
+  viewedAt  DateTime @default(now())
+
+  @@index([sellerId, viewedAt])
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  listing   Listing  @relation(fields: [listingId], references: [id])
+  listingId String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, listingId])
+}
+
+// A report can target either a listing or a user directly — exactly one of these two is set.
+model Report {
+  id            String       @id @default(cuid())
+  reporter      User?        @relation("ReportsFiled", fields: [reporterId], references: [id])
+  reporterId    String?
+  isAutomated   Boolean      @default(false) // true when filed by the keyword scanner, not a user
+  targetListing Listing?     @relation(fields: [targetListingId], references: [id])
+  targetListingId String?
+  targetUser    User?        @relation("ReportsAgainstUser", fields: [targetUserId], references: [id])
+  targetUserId  String?
+  reason        String
+  details       String?
+  status        ReportStatus @default(PENDING)
+  createdAt     DateTime     @default(now())
+  reviewedAt    DateTime?
+}
+
+enum ReportStatus {
+  PENDING
+  ACTIONED
+  DISMISSED
+}
+
+// Single-row table holding platform-wide settings the admin can edit without a code change.
+model PlatformSettings {
+  id                String @id @default("singleton")
+  commissionRate    Float  @default(0.05) // 5%
+  currencyCode      String @default("NGN")
+  currencySymbol    String @default("\u20a6")
+}
+
+model PayoutAccount {
+  id             String   @id @default(cuid())
+  user           User     @relation(fields: [userId], references: [id])
+  userId         String   @unique
+  bankCode       String
+  accountNumber  String
+  recipientCode  String? // Paystack transfer recipient code, generated on save
+  createdAt      DateTime @default(now())
+}
+
+// A user can list products (seller) and also buy (buyer) — no separate role split per the product decision.
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+  MANAGER
+}
+
+model VerificationDocument {
+  id         String             @id @default(cuid())
+  user       User               @relation(fields: [userId], references: [id])
+  userId     String             @unique
+  docType    String // "national_id" | "cac_certificate"
+  fileUrl    String
+  status     VerificationStatus @default(PENDING)
+  submittedAt DateTime          @default(now())
+  reviewedAt  DateTime?
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ---------- Subscriptions ----------
+
+model Plan {
+  id            String   @id @default(cuid())
+  name          String   @unique // Free, Basic, Pro, Premium
+  priceMonthly  Int // in kobo (NGN smallest unit)
+  maxListings   Int
+  boostedSearch Boolean  @default(false)
+  hasStorefront Boolean  @default(false)
+  hasAnalytics  Boolean  @default(false)
+  paystackPlanCode String? // created lazily on first subscription checkout
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id            String             @id @default(cuid())
+  user          User               @relation(fields: [userId], references: [id])
+  userId        String
+  plan          Plan               @relation(fields: [planId], references: [id])
+  planId        String
+  status        SubscriptionStatus @default(ACTIVE)
+  startedAt     DateTime           @default(now())
+  currentPeriodEnd DateTime
+  cancelAtPeriodEnd Boolean        @default(false)
+  paystackSubscriptionCode String? // set once Paystack confirms the recurring subscription
+  paystackEmailToken       String? // needed to manage/cancel the subscription via Paystack's API
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+// ---------- Catalog ----------
+
+model Category {
+  id       String     @id @default(cuid())
+  name     String     @unique
+  slug     String     @unique
+  parentId String?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  listings Listing[]
+}
+
+model Listing {
+  id           String        @id @default(cuid())
+  seller       User          @relation(fields: [sellerId], references: [id])
+  sellerId     String
+  category     Category      @relation(fields: [categoryId], references: [id])
+  categoryId   String
+  title        String
+  slug         String        @unique
+  description  String
+  priceKobo    Int
+  quantity     Int           @default(1)
+  condition    String        @default("new") // new | used
+  location     String
+  status       ListingStatus @default(ACTIVE)
+  isBoosted    Boolean       @default(false)
+  isPinned     Boolean       @default(false)
+  videoUrl     String?
+  allowInstallments Boolean @default(false)
+  depositPercent    Int?    // e.g. 50 means buyer pays half upfront
+  isAuction         Boolean @default(false)
+  auctionEndsAt     DateTime?
+  startingBidKobo   Int?
+  minBidIncrementKobo Int?  @default(50000) // ₦500 default minimum raise
+  auctionClosed     Boolean @default(false)
+  pinnedPosition Int?
+  collection   StorefrontCollection? @relation(fields: [collectionId], references: [id])
+  collectionId String?
+  viewCount    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  expiresAt    DateTime?
+
+  images       ListingImage[]
+  orderItems   OrderItem[]
+  wishlistedBy WishlistItem[]
+  reports      Report[]
+  offers       Offer[]
+  flashSaleListings FlashSaleListing[]
+  bids         Bid[]
+  bundleListings BundleListing[]
+  questions    ListingQuestion[]
+  groupBuys    GroupBuy[]
+
+  @@index([categoryId])
+  @@index([sellerId])
+}
+
+enum ListingStatus {
+  ACTIVE
+  SOLD_OUT
+  EXPIRED
+  REMOVED
+}
+
+model ListingImage {
+  id        String  @id @default(cuid())
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listingId String
+  url       String
+  position  Int     @default(0)
+}
+
+// ---------- Orders & Escrow ----------
+
+model Order {
+  id           String       @id @default(cuid())
+  buyer        User         @relation("BuyerOrders", fields: [buyerId], references: [id])
+  buyerId      String
+  status       OrderStatus  @default(PENDING_PAYMENT)
+  totalKobo    Int
+  commissionKobo Int
+  deliveryAddress String
+  deliveryMethod String      @default("HOME") // "HOME" | "PICKUP"
+  pickupPoint  PickupPoint? @relation(fields: [pickupPointId], references: [id])
+  pickupPointId String?
+  paymentPlan  String       @default("FULL") // "FULL" | "DEPOSIT_BALANCE"
+  shipmentPhotoUrl String? // timestamped proof of condition, uploaded when marked shipped
+  courierName    String?
+  trackingNumber String?
+  trackingUrl    String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  items        OrderItem[]
+  escrow       EscrowTransaction?
+  review       Review?
+  appliedPromoCode   PromoCode? @relation(fields: [appliedPromoCodeId], references: [id])
+  appliedPromoCodeId String?
+  discountKobo Int @default(0)
+  installments OrderInstallment[]
+  disputeMessages DisputeMessage[]
+  giftCardRedemption GiftCardRedemption?
+  returnRequest ReturnRequest?
+}
+
+// Used only when paymentPlan is DEPOSIT_BALANCE — one row for the upfront deposit,
+// one for the balance requested later once the seller is ready to fulfill.
+model OrderInstallment {
+  id          String   @id @default(cuid())
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  kind        String   // "DEPOSIT" | "BALANCE"
+  amountKobo  Int
+  status      String   @default("PENDING") // "PENDING" | "PAID"
+  paystackRef String?  @unique
+  paidAt      DateTime?
+  createdAt   DateTime @default(now())
+}
+
+model OrderItem {
+  id         String  @id @default(cuid())
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId    String
+  listing    Listing @relation(fields: [listingId], references: [id])
+  listingId  String
+  quantity   Int
+  priceKobo  Int // price at time of purchase
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PARTIALLY_PAID
+  PAID_IN_ESCROW
+  SHIPPED
+  DELIVERED_CONFIRMED
+  RELEASED
+  DISPUTED
+  REFUNDED
+  CANCELED
+}
+
+model EscrowTransaction {
+  id              String        @id @default(cuid())
+  order           Order         @relation(fields: [orderId], references: [id])
+  orderId         String        @unique
+  paystackRef     String        @unique
+  amountKobo      Int
+  status          EscrowStatus  @default(HELD)
+  heldAt          DateTime      @default(now())
+  autoReleaseAt   DateTime // e.g. heldAt + 7 days if buyer doesn't confirm
+  releasedAt      DateTime?
+  disputeReason   String?
+}
+
+enum EscrowStatus {
+  HELD
+  RELEASED
+  REFUNDED
+  DISPUTED
+}
+
+// ---------- Chat ----------
+
+model Conversation {
+  id        String   @id @default(cuid())
+  buyer     User     @relation("ConversationBuyer", fields: [buyerId], references: [id])
+  buyerId   String
+  seller    User     @relation("ConversationSeller", fields: [sellerId], references: [id])
+  sellerId  String
+  createdAt DateTime @default(now())
+
+  messages  Message[]
+
+  @@unique([buyerId, sellerId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationId String
+  sender         User         @relation("MessageSender", fields: [senderId], references: [id])
+  senderId       String
+  body           String
+  createdAt      DateTime     @default(now())
+  readAt         DateTime?
+}
+
+// ---------- Reviews ----------
+
+model Review {
+  id         String   @id @default(cuid())
+  author     User     @relation("ReviewAuthor", fields: [authorId], references: [id])
+  authorId   String
+  target     User     @relation("ReviewTarget", fields: [targetId], references: [id])
+  targetId   String
+  order      Order?   @relation(fields: [orderId], references: [id])
+  orderId    String?  @unique
+  rating     Int // 1-5
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@index([targetId])
+}
+
+// A lightweight, DB-backed sliding-window rate limiter — no Redis dependency needed,
+// and it works correctly across multiple serverless instances since it's centralized
+// in Postgres rather than in-memory per-instance.
+model RateLimitAttempt {
+  id        String   @id @default(cuid())
+  key       String // e.g. "signin:1.2.3.4" or "signup:1.2.3.4"
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+// Buyer-initiated price negotiation on a listing, resolved before checkout.
+model Offer {
+  id              String      @id @default(cuid())
+  listing         Listing     @relation(fields: [listingId], references: [id])
+  listingId       String
+  buyer           User        @relation("OffersMade", fields: [buyerId], references: [id])
+  buyerId         String
+  seller          User        @relation("OffersReceived", fields: [sellerId], references: [id])
+  sellerId        String
+  offerAmountKobo Int
+  counterAmountKobo Int?
+  status          OfferStatus @default(PENDING)
+  createdAt       DateTime    @default(now())
+  respondedAt     DateTime?
+  redeemedAt      DateTime?
+  expiresAt       DateTime
+
+  @@index([listingId])
+  @@index([sellerId, status])
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COUNTERED
+  EXPIRED
+}
+
+// ---------- WhatsApp shopping bot ----------
+
+// Tracks where a phone number is in the bot's menu flow — WhatsApp webhooks are
+// stateless, so this is what makes "browse categories -> pick one -> see listings"
+// feel like a continuous conversation instead of resetting every message.
+model WhatsAppSession {
+  id           String   @id @default(cuid())
+  phone        String   @unique
+  currentState String   @default("MENU") // MENU | BROWSING_CATEGORY
+  categoryId   String?
+  updatedAt    DateTime @updatedAt
+}
+
+// ---------- Local pickup points ----------
+
+model PickupPoint {
+  id          String   @id @default(cuid())
+  name        String
+  address     String
+  state       String
+  contactPhone String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  orders      Order[]
+}
+
+// ---------- Flash sales ----------
+
+model FlashSale {
+  id        String             @id @default(cuid())
+  title     String
+  startsAt  DateTime
+  endsAt    DateTime
+  isActive  Boolean            @default(true)
+  createdAt DateTime           @default(now())
+  listings  FlashSaleListing[]
+}
+
+model FlashSaleListing {
+  id              String    @id @default(cuid())
+  flashSale       FlashSale @relation(fields: [flashSaleId], references: [id], onDelete: Cascade)
+  flashSaleId     String
+  listing         Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listingId       String
+  discountPercent Int
+
+  @@unique([flashSaleId, listingId])
+}
+
+// ---------- Dispute mediation chat ----------
+
+// A three-way thread (buyer, seller, admin) tied to one order — separate from the
+// regular buyer-seller Conversation model since an admin needs visibility here too,
+// and disputes shouldn't live mixed in with normal pre-sale chat history.
+model DisputeMessage {
+  id        String   @id @default(cuid())
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String
+  sender    User     @relation(fields: [senderId], references: [id])
+  senderId  String
+  senderRole String  // "buyer" | "seller" | "admin" — captured at send time for display
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// ---------- Auctions ----------
+
+model Bid {
+  id        String   @id @default(cuid())
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listingId String
+  bidder    User     @relation(fields: [bidderId], references: [id])
+  bidderId  String
+  amountKobo Int
+  createdAt DateTime @default(now())
+
+  @@index([listingId, amountKobo])
+}
+
+// ---------- Bundle deals ----------
+
+model Bundle {
+  id             String          @id @default(cuid())
+  seller         User            @relation(fields: [sellerId], references: [id])
+  sellerId       String
+  name           String
+  discountPercent Int
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  listings       BundleListing[]
+}
+
+model BundleListing {
+  id        String  @id @default(cuid())
+  bundle    Bundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  bundleId  String
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listingId String
+
+  @@unique([bundleId, listingId])
+}
+
+// ---------- Public Q&A on listings ----------
+
+model ListingQuestion {
+  id           String    @id @default(cuid())
+  listing      Listing   @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listingId    String
+  askedBy      User      @relation(fields: [askedById], references: [id])
+  askedById    String
+  questionText String
+  answerText   String?
+  answeredAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([listingId])
+}
+
+// ---------- Group buying ----------
+
+// Buyer-driven collective bargaining: a listing unlocks a discount once enough
+// buyers commit, rather than the seller/admin setting the discount upfront (that's
+// what FlashSale is for). Joining doesn't charge anyone — it just commits intent;
+// once the target is reached, participants get a real checkout window.
+model GroupBuy {
+  id              String   @id @default(cuid())
+  listing         Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  listingId       String
+  targetQuantity  Int
+  discountPercent Int
+  status          String   @default("OPEN") // "OPEN" | "UNLOCKED" | "EXPIRED"
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+
+  participants    GroupBuyParticipant[]
+}
+
+model GroupBuyParticipant {
+  id         String   @id @default(cuid())
+  groupBuy   GroupBuy @relation(fields: [groupBuyId], references: [id], onDelete: Cascade)
+  groupBuyId String
+  buyer      User     @relation(fields: [buyerId], references: [id])
+  buyerId    String
+  quantity   Int      @default(1)
+  createdAt  DateTime @default(now())
+
+  @@unique([groupBuyId, buyerId])
+}
+
+// ---------- Gift cards ----------
+
+model GiftCard {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  initialKobo   Int
+  balanceKobo   Int
+  purchasedBy   User?    @relation("GiftCardsPurchased", fields: [purchasedById], references: [id])
+  purchasedById String?
+  recipientEmail String?
+  paystackRef   String?  @unique
+  isPaid        Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  expiresAt     DateTime?
+
+  redemptions   GiftCardRedemption[]
+}
+
+// One redemption per order — how much of that gift card's balance was applied.
+model GiftCardRedemption {
+  id         String   @id @default(cuid())
+  giftCard   GiftCard @relation(fields: [giftCardId], references: [id])
+  giftCardId String
+  order      Order    @relation(fields: [orderId], references: [id])
+  orderId    String   @unique
+  amountKobo Int
+  redeemedBy User     @relation("GiftCardsRedeemed", fields: [redeemedById], references: [id])
+  redeemedById String
+  createdAt  DateTime @default(now())
+}
+
+// ---------- Returns (lighter-weight than a full dispute) ----------
+
+model ReturnRequest {
+  id          String   @id @default(cuid())
+  order       Order    @relation(fields: [orderId], references: [id])
+  orderId     String   @unique
+  reason      String
+  status      String   @default("REQUESTED") // "REQUESTED" | "APPROVED" | "DECLINED" | "REFUNDED"
+  sellerNote  String?
+  createdAt   DateTime @default(now())
+  respondedAt DateTime?
+}
