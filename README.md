@@ -299,7 +299,8 @@ these were missing pieces in already-existing features):
   denylist.
 
 ## Environment additions this round
-`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_VERIFY_TOKEN`
+`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_VERIFY_TOKEN`,
+and `WHATSAPP_APP_SECRET` (the Meta app secret, used to verify webhook signatures)
 — set up a WhatsApp Business app at developers.facebook.com and point its
 webhook at `/api/whatsapp/webhook`.
 

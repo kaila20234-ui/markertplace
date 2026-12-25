@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     sendEmail({
       to: email,
       subject: "A buyer requested a return",
-      html: `<p>The buyer on order #${id.slice(-8)} requested a return: "${returnRequest.reason}". Respond from your seller dashboard.</p>`
+      html: `<p>The buyer on order #${escapeHtml(id.slice(-8))} requested a return: "${escapeHtml(returnRequest.reason)}". Respond from your seller dashboard.</p>`
     }).catch(() => {});
   }
 

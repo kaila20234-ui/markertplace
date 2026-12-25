@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
@@ -46,7 +46,10 @@ export async function POST(req: NextRequest) {
     const sections: string[] = [];
     if (followedStoresListings.length > 0) {
       const items = followedStoresListings
-        .map((l) => `<li><a href="${process.env.NEXTAUTH_URL}/listings/${l.slug}">${l.title}</a></li>`)
+        .map(
+          (l) =>
+            `<li><a href="${escapeHtml(`${process.env.NEXTAUTH_URL}/listings/${l.slug}`)}">${escapeHtml(l.title)}</a></li>`
+        )
         .join("");
       sections.push(`<p>New from stores you follow:</p><ul>${items}</ul>`);
     }

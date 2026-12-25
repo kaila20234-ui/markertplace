@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendWhatsAppText, sendWhatsAppList, sendWhatsAppProductCard } from "@/lib/whatsapp";
 import { formatMoney, getCurrencyCode } from "@/lib/currency";
+import { isValidWhatsAppSignature } from "@/lib/whatsapp-webhook";
 
 // Meta requires this GET handshake once, when you first configure the webhook URL
 // in the developer console — it echoes back a challenge to prove you control the URL.
@@ -18,7 +19,23 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
+  const appSecret = process.env.WHATSAPP_APP_SECRET;
+  if (!appSecret) {
+    console.error("WHATSAPP_APP_SECRET is not configured; rejecting webhook request.");
+    return NextResponse.json({ error: "Webhook is not configured." }, { status: 503 });
+  }
+
+  const rawBody = await req.text();
+  if (!isValidWhatsAppSignature(rawBody, req.headers.get("x-hub-signature-256"), appSecret)) {
+    return NextResponse.json({ error: "Invalid signature." }, { status: 401 });
+  }
+
+  let body: any;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON." }, { status: 400 });
+  }
 
   const message = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
   if (!message) return NextResponse.json({ received: true }); // status callbacks, etc.

@@ -18,6 +18,8 @@ const checkoutSchema = z.object({
   pickupPointId: z.string().optional()
 });
 
+class GiftCardBalanceChangedError extends Error {}
+
 export async function POST(req: NextRequest) {
   const access = await requireApiRole("BUYER");
   if (!("userId" in access)) return access;
@@ -192,29 +194,60 @@ export async function POST(req: NextRequest) {
   });
   const appliedPromoCodeId = promo?.id ?? null;
 
-  const order = await prisma.order.create({
-    data: {
-      buyerId,
-      totalKobo,
-      commissionKobo,
-      discountKobo,
-      appliedPromoCodeId,
-      deliveryAddress,
-      deliveryMethod,
-      pickupPointId: deliveryMethod === "PICKUP" ? pickupPointId : null,
-      paymentPlan,
-      items: {
-        create: items.map((item) => {
-          const listing = listings.find((l) => l.id === item.listingId)!;
-          return {
-            listingId: listing.id,
-            quantity: item.quantity,
-            priceKobo: effectivePriceByListing.get(item.listingId)!
-          };
-        })
+  const redeemAmountKobo = giftCard ? Math.min(giftCard.balanceKobo, totalKobo) : 0;
+  let order: { id: string };
+  try {
+    order = await prisma.$transaction(async (tx) => {
+      const createdOrder = await tx.order.create({
+        data: {
+          buyerId,
+          totalKobo,
+          commissionKobo,
+          discountKobo,
+          appliedPromoCodeId,
+          deliveryAddress,
+          deliveryMethod,
+          pickupPointId: deliveryMethod === "PICKUP" ? pickupPointId : null,
+          paymentPlan,
+          items: {
+            create: items.map((item) => {
+              const listing = listings.find((l) => l.id === item.listingId)!;
+              return {
+                listingId: listing.id,
+                quantity: item.quantity,
+                priceKobo: effectivePriceByListing.get(item.listingId)!
+              };
+            })
+          }
+        }
+      });
+
+      if (giftCard) {
+        const now = new Date();
+        const debit = await tx.giftCard.updateMany({
+          where: {
+            id: giftCard.id,
+            isPaid: true,
+            balanceKobo: { gte: redeemAmountKobo },
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }]
+          },
+          data: { balanceKobo: { decrement: redeemAmountKobo } }
+        });
+        if (debit.count !== 1) throw new GiftCardBalanceChangedError();
+
+        await tx.giftCardRedemption.create({
+          data: { giftCardId: giftCard.id, orderId: createdOrder.id, amountKobo: redeemAmountKobo, redeemedById: buyerId }
+        });
       }
+
+      return createdOrder;
+    });
+  } catch (error) {
+    if (error instanceof GiftCardBalanceChangedError) {
+      return NextResponse.json({ error: "That gift card balance has changed. Please try again." }, { status: 409 });
     }
-  });
+    throw error;
+  }
 
   const offerIds = items.map((i) => i.offerId).filter((v): v is string => Boolean(v));
   if (offerIds.length > 0) {
@@ -255,17 +288,6 @@ export async function POST(req: NextRequest) {
   // A gift card reduces what's actually charged via Paystack right now — the money for
   // that portion was already collected from whoever originally bought the gift card, so
   // the platform's Paystack balance already covers it; no new charge is needed for that part.
-  let redeemAmountKobo = 0;
-  if (giftCard) {
-    redeemAmountKobo = Math.min(giftCard.balanceKobo, totalKobo);
-    await prisma.giftCardRedemption.create({
-      data: { giftCardId: giftCard.id, orderId: order.id, amountKobo: redeemAmountKobo, redeemedById: buyerId }
-    });
-    await prisma.giftCard.update({
-      where: { id: giftCard.id },
-      data: { balanceKobo: { decrement: redeemAmountKobo } }
-    });
-  }
   const amountToChargeKobo = totalKobo - redeemAmountKobo;
 
   // Escrow always holds the FULL order value (what the seller is owed), even though only

@@ -63,12 +63,16 @@ export const authOptions: NextAuthOptions = {
         token.id = user.id;
         token.isAdmin = (user as any).isAdmin;
         token.role = (user as any).role;
-      } else if (token.id && !["BUYER", "SELLER", "ADMIN", "MANAGER"].includes(String(token.role))) {
+      } else if (token.id) {
         const account = await prisma.user.findUnique({
           where: { id: String(token.id) },
-          select: { role: true, isAdmin: true }
+          select: { role: true, isAdmin: true, isSuspended: true }
         });
-        if (account) {
+        if (!account || account.isSuspended) {
+          delete token.id;
+          delete token.isAdmin;
+          delete token.role;
+        } else {
           token.role = account.role;
           token.isAdmin = account.isAdmin;
         }
@@ -76,6 +80,10 @@ export const authOptions: NextAuthOptions = {
       return token;
     },
     async session({ session, token }) {
+      if (!token.id) {
+        session.user = undefined;
+        return session;
+      }
       if (session.user) {
         (session.user as any).id = token.id;
         (session.user as any).isAdmin = token.isAdmin;

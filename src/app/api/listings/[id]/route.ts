@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 import { requireApiRole } from "@/lib/account-access";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -95,7 +95,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       sendEmail({
         to: w.user.email,
         subject: `Price drop: ${updated.title}`,
-        html: `<p>An item on your wishlist just dropped in price — now ${(fields.priceKobo / 100).toLocaleString()} (was ${(listing.priceKobo / 100).toLocaleString()}). <a href="${listingUrl}">Take a look</a>.</p>`
+        html: `<p>An item on your wishlist just dropped in price — now ${(fields.priceKobo / 100).toLocaleString()} (was ${(listing.priceKobo / 100).toLocaleString()}). <a href="${escapeHtml(listingUrl)}">Take a look</a>.</p>`
       }).catch(() => {});
     }
   }

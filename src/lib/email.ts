@@ -6,6 +6,18 @@ import { formatMoney } from "@/lib/currency";
 const RESEND_API_URL = "https://api.resend.com/emails";
 const FROM_ADDRESS = process.env.EMAIL_FROM || "Marketplace <notifications@yourdomain.com>";
 
+const HTML_ESCAPE_MAP: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  "\"": "&quot;",
+  "'": "&#39;"
+};
+
+export function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => HTML_ESCAPE_MAP[character]);
+}
+
 export async function sendEmail(params: { to: string; subject: string; html: string }) {
   if (!process.env.RESEND_API_KEY) {
     console.log(`[email:not-configured] Would send "${params.subject}" to ${params.to}`);
@@ -46,7 +58,7 @@ export const notify = {
       to: sellerEmail,
       subject: "You have a new order",
       html: emailShell(
-        `<p>You've received a new order (#${orderId.slice(-8)}). Payment is held securely in escrow — ship the item and mark it as shipped from your seller dashboard.</p>`
+        `<p>You've received a new order (#${escapeHtml(orderId.slice(-8))}). Payment is held securely in escrow — ship the item and mark it as shipped from your seller dashboard.</p>`
       )
     }),
 
@@ -55,7 +67,7 @@ export const notify = {
       to: buyerEmail,
       subject: "Your order has shipped",
       html: emailShell(
-        `<p>Your order (#${orderId.slice(-8)}) is on its way. Once it arrives, confirm delivery from your order page to release payment to the seller.</p>`
+        `<p>Your order (#${escapeHtml(orderId.slice(-8))}) is on its way. Once it arrives, confirm delivery from your order page to release payment to the seller.</p>`
       )
     }),
 
@@ -64,7 +76,7 @@ export const notify = {
       to: sellerEmail,
       subject: "Payment released to your account",
       html: emailShell(
-        `<p>The buyer confirmed delivery for order #${orderId.slice(-8)}. Your payment has been released to your payout account.</p>`
+        `<p>The buyer confirmed delivery for order #${escapeHtml(orderId.slice(-8))}. Your payment has been released to your payout account.</p>`
       )
     }),
 
@@ -83,7 +95,7 @@ export const notify = {
     sendEmail({
       to: adminEmail,
       subject: "New contact form submission",
-      html: emailShell(`<p><strong>From:</strong> ${from}</p><p>${message}</p>`)
+      html: emailShell(`<p><strong>From:</strong> ${escapeHtml(from)}</p><p>${escapeHtml(message)}</p>`)
     }),
 
   newListingFromFollowedStore: (followerEmail: string, sellerName: string, listingTitle: string, listingUrl: string) =>
@@ -91,7 +103,7 @@ export const notify = {
       to: followerEmail,
       subject: `${sellerName} just listed something new`,
       html: emailShell(
-        `<p>${sellerName}, a store you follow, just added "${listingTitle}".</p><p><a href="${listingUrl}">Take a look</a></p>`
+        `<p>${escapeHtml(sellerName)}, a store you follow, just added "${escapeHtml(listingTitle)}".</p><p><a href="${escapeHtml(listingUrl)}">Take a look</a></p>`
       )
     }),
 
@@ -100,7 +112,7 @@ export const notify = {
       to: sellerEmail,
       subject: `"${listingTitle}" expires in 3 days`,
       html: emailShell(
-        `<p>Your listing "${listingTitle}" will expire in 3 days and stop showing up in search.</p><p><a href="${listingUrl}">Renew it</a> to keep it active.</p>`
+        `<p>Your listing "${escapeHtml(listingTitle)}" will expire in 3 days and stop showing up in search.</p><p><a href="${escapeHtml(listingUrl)}">Renew it</a> to keep it active.</p>`
       )
     }),
 
@@ -109,7 +121,7 @@ export const notify = {
       to: sellerEmail,
       subject: `"${listingTitle}" has expired`,
       html: emailShell(
-        `<p>Your listing "${listingTitle}" has expired and is no longer visible to buyers.</p><p><a href="${listingUrl}">Renew it</a> any time to bring it back.</p>`
+        `<p>Your listing "${escapeHtml(listingTitle)}" has expired and is no longer visible to buyers.</p><p><a href="${escapeHtml(listingUrl)}">Renew it</a> any time to bring it back.</p>`
       )
     }),
 
@@ -118,7 +130,7 @@ export const notify = {
       to: buyerEmail,
       subject: `${count} new listing${count > 1 ? "s" : ""} match "${searchLabel}"`,
       html: emailShell(
-        `<p>${count} new listing${count > 1 ? "s" : ""} matching your saved search "${searchLabel}" ${count > 1 ? "have" : "has"} appeared.</p><p><a href="${searchUrl}">See them</a></p>`
+        `<p>${count} new listing${count > 1 ? "s" : ""} matching your saved search "${escapeHtml(searchLabel)}" ${count > 1 ? "have" : "has"} appeared.</p><p><a href="${escapeHtml(searchUrl)}">See them</a></p>`
       )
     }),
 
@@ -127,7 +139,7 @@ export const notify = {
       to: sellerEmail,
       subject: "You've received an offer",
       html: emailShell(
-        `<p>Someone offered ${formatMoney(offerAmountKobo)} on "${listingTitle}". Review it from your seller dashboard.</p>`
+        `<p>Someone offered ${escapeHtml(formatMoney(offerAmountKobo))} on "${escapeHtml(listingTitle)}". Review it from your seller dashboard.</p>`
       )
     }),
 
@@ -142,10 +154,10 @@ export const notify = {
             : "Your offer was declined",
       html: emailShell(
         decision === "accepted"
-          ? `<p>Your offer on "${listingTitle}" was accepted. Complete checkout from your offers page to lock it in.</p>`
+          ? `<p>Your offer on "${escapeHtml(listingTitle)}" was accepted. Complete checkout from your offers page to lock it in.</p>`
           : decision === "countered"
-            ? `<p>The seller countered your offer on "${listingTitle}" at ${formatMoney(amountKobo ?? 0)}. Review it from your offers page.</p>`
-            : `<p>Your offer on "${listingTitle}" was declined.</p>`
+            ? `<p>The seller countered your offer on "${escapeHtml(listingTitle)}" at ${escapeHtml(formatMoney(amountKobo ?? 0))}. Review it from your offers page.</p>`
+            : `<p>Your offer on "${escapeHtml(listingTitle)}" was declined.</p>`
       )
     })
 };

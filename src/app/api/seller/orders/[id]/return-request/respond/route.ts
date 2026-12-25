@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { refundTransaction } from "@/lib/paystack";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 import { requireApiRole } from "@/lib/account-access";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     sendEmail({
       to: order.buyer.email,
       subject: "Your return request was declined",
-      html: `<p>The seller declined your return request for order #${id.slice(-8)}${sellerNote ? `: "${sellerNote}"` : "."}. If you still have a concern, you can raise a dispute instead.</p>`
+      html: `<p>The seller declined your return request for order #${escapeHtml(id.slice(-8))}${sellerNote ? `: "${escapeHtml(sellerNote)}"` : "."}. If you still have a concern, you can raise a dispute instead.</p>`
     }).catch(() => {});
     return NextResponse.json({ status: "DECLINED" });
   }
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     sendEmail({
       to: order.buyer.email,
       subject: "Your return was approved and refunded",
-      html: `<p>The seller approved your return for order #${id.slice(-8)} and your payment has been refunded.</p>`
+      html: `<p>The seller approved your return for order #${escapeHtml(id.slice(-8))} and your payment has been refunded.</p>`
     }).catch(() => {});
 
     return NextResponse.json({ status: "REFUNDED" });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { initializePayment } from "@/lib/paystack";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 import { requireApiRole } from "@/lib/account-access";
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -49,7 +49,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   await sendEmail({
     to: order.buyer.email,
     subject: "Your order is ready — final payment due",
-    html: `<p>The seller is ready to fulfill order #${order.id.slice(-8)}. Complete the remaining payment to proceed:</p><p><a href="${payment.data.authorization_url}">Pay the balance</a></p>`
+    html: `<p>The seller is ready to fulfill order #${escapeHtml(order.id.slice(-8))}. Complete the remaining payment to proceed:</p><p><a href="${escapeHtml(payment.data.authorization_url)}">Pay the balance</a></p>`
   });
 
   return NextResponse.json({ requested: true });

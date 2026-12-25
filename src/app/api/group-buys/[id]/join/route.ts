@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 import { requireApiRole } from "@/lib/account-access";
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -35,7 +35,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       sendEmail({
         to: email,
         subject: "Your group buy unlocked!",
-        html: `<p>Enough people joined — "${groupBuy.listing.title}" is now available at ${groupBuy.discountPercent}% off. <a href="${listingUrl}">Complete your purchase</a> to lock in the price.</p>`
+        html: `<p>Enough people joined — "${escapeHtml(groupBuy.listing.title)}" is now available at ${groupBuy.discountPercent}% off. <a href="${escapeHtml(listingUrl)}">Complete your purchase</a> to lock in the price.</p>`
       }).catch(() => {});
     }
   }

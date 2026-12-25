@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isValidPaystackSignature } from "@/lib/paystack";
 import { prisma } from "@/lib/prisma";
-import { notify, sendEmail } from "@/lib/email";
+import { escapeHtml, notify, sendEmail } from "@/lib/email";
 import { smsNotify } from "@/lib/sms";
 
 // Paystack calls this URL directly whenever a payment event happens.
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
         sendEmail({
           to: recipientEmail,
           subject: isGift ? `${giftCard.purchasedBy?.name} sent you a gift card!` : "Your gift card is ready",
-          html: `<p>Gift card code: <strong>${giftCard.code}</strong></p><p>Value: ${(giftCard.balanceKobo / 100).toLocaleString()}</p><p>Use it at checkout on Marketplace.</p>`
+          html: `<p>Gift card code: <strong>${escapeHtml(giftCard.code)}</strong></p><p>Value: ${(giftCard.balanceKobo / 100).toLocaleString()}</p><p>Use it at checkout on Marketplace.</p>`
         }).catch(() => {});
       }
       return NextResponse.json({ received: true });

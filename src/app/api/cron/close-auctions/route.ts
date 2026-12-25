@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 
 export async function POST(req: NextRequest) {
   const authHeader = req.headers.get("authorization");
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
       sendEmail({
         to: winner.email,
         subject: "You won the auction!",
-        html: `<p>You won the auction for "${listing.title}" at ${(winningBid.amountKobo / 100).toLocaleString()}. Complete checkout within 48 hours: <a href="${process.env.NEXTAUTH_URL}/listings/${listing.slug}?offerId=${offer.id}">Buy now</a></p>`
+        html: `<p>You won the auction for "${escapeHtml(listing.title)}" at ${(winningBid.amountKobo / 100).toLocaleString()}. Complete checkout within 48 hours: <a href="${escapeHtml(`${process.env.NEXTAUTH_URL}/listings/${listing.slug}?offerId=${offer.id}`)}">Buy now</a></p>`
       }).catch(() => {});
     }
 

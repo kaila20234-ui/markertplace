@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 import { requireApiRole } from "@/lib/account-access";
 
 export async function GET() {
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
     sendEmail({
       to: staffUser.email,
       subject: `${owner?.name} invited you to help manage their store`,
-      html: `<p>${owner?.name} invited you to help manage their store on Marketplace. <a href="${process.env.NEXTAUTH_URL}/dashboard/seller/staff">Accept the invite</a>.</p>`
+      html: `<p>${escapeHtml(owner?.name ?? "A seller")} invited you to help manage their store on Marketplace. <a href="${escapeHtml(`${process.env.NEXTAUTH_URL}/dashboard/seller/staff`)}">Accept the invite</a>.</p>`
     }).catch(() => {});
     return NextResponse.json(membership, { status: 201 });
   } catch {

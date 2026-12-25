@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { storeUrl } from "@/lib/store-url";
 import { formatMoney as formatNaira } from "@/lib/format-money";
 import { getCurrencyCode } from "@/lib/currency";
+import { serializeJsonLd } from "@/lib/structured-data";
 import BuyActions from "@/components/BuyActions";
 import AuctionPanel from "@/components/AuctionPanel";
 import GroupBuyPanel from "@/components/GroupBuyPanel";
@@ -108,11 +109,12 @@ export default async function ListingDetailPage({
       availability: listing.quantity > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
     }
   };
+  const productJsonLdText = serializeJsonLd(productJsonLd);
 
   return (
     <div>
       {/* eslint-disable-next-line react/no-danger */}
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: productJsonLdText }} />
 
       <div className="grid md:grid-cols-2 gap-10">
         <div>

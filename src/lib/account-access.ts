@@ -7,10 +7,10 @@ import { prisma } from "@/lib/prisma";
 export type AccountRole = "BUYER" | "SELLER";
 
 export function hasAccountRole(
-  account: { role: string; isAdmin: boolean } | null,
+  account: { role: string; isAdmin: boolean; isSuspended: boolean } | null,
   requiredRole: AccountRole
 ) {
-  return Boolean(account && !account.isAdmin && account.role === requiredRole);
+  return Boolean(account && !account.isAdmin && !account.isSuspended && account.role === requiredRole);
 }
 
 export async function requirePageRole(role: AccountRole) {
@@ -20,7 +20,7 @@ export async function requirePageRole(role: AccountRole) {
   const userId = (session.user as any).id as string;
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { role: true, isAdmin: true }
+    select: { role: true, isAdmin: true, isSuspended: true }
   });
 
   if (hasAccountRole(user, role)) return;
@@ -39,7 +39,7 @@ export async function requireApiRole(role: AccountRole) {
   const userId = (session.user as any).id as string;
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { role: true, isAdmin: true }
+    select: { role: true, isAdmin: true, isSuspended: true }
   });
 
   if (!hasAccountRole(user, role)) {

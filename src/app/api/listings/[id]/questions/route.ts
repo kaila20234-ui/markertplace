@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 import { requireApiRole } from "@/lib/account-access";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   sendEmail({
     to: listing.seller.email,
     subject: "New question on your listing",
-    html: `<p>${question.askedBy.name} asked about "${listing.title}":</p><p>"${question.questionText}"</p><p>Answer it from your listing page.</p>`
+    html: `<p>${escapeHtml(question.askedBy.name ?? "A buyer")} asked about "${escapeHtml(listing.title)}":</p><p>"${escapeHtml(question.questionText)}"</p><p>Answer it from your listing page.</p>`
   }).catch(() => {});
 
   return NextResponse.json(question, { status: 201 });

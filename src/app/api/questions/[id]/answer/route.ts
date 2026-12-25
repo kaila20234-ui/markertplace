@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sendEmail } from "@/lib/email";
+import { escapeHtml, sendEmail } from "@/lib/email";
 import { requireApiRole } from "@/lib/account-access";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -22,16 +22,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!answerText?.trim() || answerText.length > 500) {
     return NextResponse.json({ error: "Enter an answer under 500 characters." }, { status: 400 });
   }
+  const trimmedAnswer = answerText.trim();
 
   const updated = await prisma.listingQuestion.update({
     where: { id },
-    data: { answerText: answerText.trim(), answeredAt: new Date() }
+    data: { answerText: trimmedAnswer, answeredAt: new Date() }
   });
 
   sendEmail({
     to: question.askedBy.email,
     subject: "Your question was answered",
-    html: `<p>The seller answered your question about "${question.listing.title}":</p><p>"${updated.answerText}"</p>`
+    html: `<p>The seller answered your question about "${escapeHtml(question.listing.title)}":</p><p>"${escapeHtml(trimmedAnswer)}"</p>`
   }).catch(() => {});
 
   return NextResponse.json(updated);
